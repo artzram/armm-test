@@ -529,6 +529,13 @@ const store = {
 /* ===================== sign-in ===================== */
 const S = { token: store.get('armm_token') || '', user: null, mode: '' };
 function setSession(token, user) { S.token = token || ''; S.user = user || null; store.set('armm_token', S.token); }
+// Opened from AR4Z Central: Central hands over a sign-in in the link (#sso=…); take it, then remove it from the address bar
+(function () {
+  const m = /[#&]sso=([^&]+)/.exec(location.hash || '');
+  if (!m) return;
+  setSession(decodeURIComponent(m[1]), null);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+})();
 /** Calls the server with the saved sign-in. If the sign-in is missing or expired, shows the sign-in screen. */
 async function call(fn, ...args) {
   try {
@@ -1440,7 +1447,7 @@ function renderPayroll() {
     '<td class="num tnum">' + peso(rows.reduce((x, r) => x + r.t.net, 0)) + '</td><td class="print-only"></td></tr></tfoot></table>';
   const P = PAY();
   $('#tab').innerHTML = payViewSwitch() + dateBar('<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pHide"' + (A.payHideZero ? ' checked' : '') + '> Hide workers with no pay</label>' +
-      '<button class="btn" id="pCopy">Copy for Sheets</button><button class="btn" id="pCsv">Download CSV</button><button class="btn dark" id="pPrint">Print…</button>') +
+      (CFG.database && (roleIs('Admin') || roleIs('Manager')) ? '<button class="btn" id="pCentral" title="Send this week\'s cost per site to AR4Z Central">Send to Central</button>' : '') + '<button class="btn" id="pCopy">Copy for Sheets</button><button class="btn" id="pCsv">Download CSV</button><button class="btn dark" id="pPrint">Print…</button>') +
     '<h2 class="pay-title">' + logoImg('print-logo') + 'Payroll · ' + esc(fmtDay(days[0], { day: 'numeric', month: 'short' })) + ' – ' + esc(fmtDay(days[6], { day: 'numeric', month: 'short', year: 'numeric' })) + '</h2>' +
     '<div class="kpis noprint">' + kpis.map(k => (k[0] ? '<button class="kpi' + (A.payFilter === k[0] ? ' on' : '') + (k[0] === 'approval' && pending.length ? ' alert' : '') + '" data-pf="' + k[0] + '" title="Click to filter">' : '<div class="kpi">') +
       '<div class="n tnum" style="color:' + k[3] + ';font-size:24px">' + k[2] + '</div><div class="l">' + esc(k[1]) + (k[0] ? ' <span class="tiny">' + (A.payFilter === k[0] ? '· showing ✕' : '· filter') + '</span>' : '') + '</div>' + (k[0] ? '</button>' : '</div>')).join('') + '</div>' +
@@ -1468,6 +1475,7 @@ function renderPayroll() {
   });
   $$('[data-rev]').forEach(b => b.onclick = () => { const it = pending[+b.dataset.rev]; editDay(rows[it.ri], it.i, it.day); });
   $('#pPrint').onclick = () => printMenu(rows, days);
+  if ($('#pCentral')) $('#pCentral').onclick = () => sendToCentral(rows, days);
   $('#pCopy').onclick = () => copy(payrollCsv('\t'));
   $('#pCsv').onclick = () => {
     const blob = new Blob([payrollCsv(',')], { type: 'text/csv' });
@@ -2024,7 +2032,7 @@ function renderSettings() {
       '<td>' + (u.active ? '<span class="pill st-onsite"><span class="dot"></span>Active</span>' : '<span class="pill st-absent"><span class="dot"></span>Disabled</span>') + '</td>' +
       '<td class="small muted">' + esc(u.lastLogin || '—') + '</td><td class="admin-only" style="white-space:nowrap"><button class="btn" data-ue="' + i + '">Edit</button> <button class="btn" data-ur="' + i + '">Reset password</button>' + (S.user && u.username === S.user.username ? '' : ' <button class="btn danger" data-ud="' + i + '">Delete</button>') + '</td></tr>').join('') +
     (users.length ? '' : '<tr><td colspan="7" class="muted small">No users yet.</td></tr>') + '</tbody></table></div></div>' +
-    (CFG.database ? (roleIs('Admin') ? importPanelHtml() : '') : '<div class="panel arch" style="margin-top:14px"><h2>Archive old records</h2>' +
+    (CFG.database ? (roleIs('Admin') ? centralPanelHtml() + importPanelHtml() : '') : '<div class="panel arch" style="margin-top:14px"><h2>Archive old records</h2>' +
       '<p class="small" style="margin:0 0 8px">Saves a <b>full copy</b> of this spreadsheet in an <b>Archive</b> folder on Google Drive (next to this file). Then, in this live file, it deletes attendance scans, approved OT/adjustments and subcontractor fees <b>older than 3 months</b>. ' +
       'Your Users, ManpowerList and SiteLocations are kept.</p>' +
       '<div id="archBox"><button class="btn" id="archCheck">Check what will be archived</button></div>' + (roleIs('Admin') ? '' : '<p class="tiny" style="margin-top:6px">Only an Admin can run the archive.</p>') +
@@ -2052,6 +2060,7 @@ function renderSettings() {
   $('#myPw').onclick = changeMyPassword;
   if ($('#archCheck')) $('#archCheck').onclick = archiveCheck;
   if ($('#impGo')) wireImport();
+  if ($('#ctrKey')) wireCentral();
   drawQr($('#setupQr'), CFG.scannerUrl || base);
   $('#sqPrint').onclick = () => printSetupPoster(CFG.scannerUrl || base);
   $$('.linkrow .btn').forEach(b => b.onclick = () => copy(b.dataset.u));
@@ -2214,6 +2223,55 @@ function wireImport() {
     try { await call('importData', 'secret', v, false); toast('Badge key saved – please sign in again'); setTimeout(() => location.reload(), 1200); }
     catch (e) { toast(errMsg(e)); }
   };
+}
+/* ---------- ARMM Test: link with AR4Z Central ---------- */
+function centralPanelHtml() {
+  return '<div class="panel" style="margin-top:14px"><h2>Link with AR4Z Central <span class="pill st-ot" style="text-transform:none;letter-spacing:0">ARMM Test</span></h2>' +
+    '<p class="small" style="margin:0 0 8px">AR4Z Central reads today\'s manpower and the labour cost per site from ARMM, links its jobs to ARMM sites, and signs its users into ARMM (same username). ' +
+    'It uses a private <b>bridge key</b>: make one here, then paste it in <b>AR4Z Central → Settings → ARMM link</b>. Making a new key stops the old one.</p>' +
+    '<div id="ctrInfo" class="small muted">Checking…</div>' +
+    '<p style="margin:10px 0 0"><button class="btn dark" id="ctrKey">Make a bridge key</button></p><div id="ctrOut"></div></div>';
+}
+function wireCentral() {
+  const when = ms => ms ? new Date(+ms).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  call('getBridgeInfo').then(r => {
+    if (!$('#ctrInfo')) return;
+    $('#ctrInfo').innerHTML = r.set ? 'A bridge key is set (made ' + esc(when(r.made)) + '). ' + (r.seen ? 'Central last connected <b>' + esc(when(r.seen)) + '</b>.' : 'Central hasn\'t connected yet.') : 'No bridge key yet. Central is not linked.';
+    $('#ctrKey').textContent = r.set ? 'Make a new key' : 'Make a bridge key';
+  }).catch(e => { if ($('#ctrInfo')) $('#ctrInfo').textContent = errMsg(e); });
+  $('#ctrKey').onclick = async () => {
+    if ($('#ctrKey').textContent !== 'Make a bridge key' && !(await confirmBox('Make a new bridge key?', 'The old key stops working. AR4Z Central stays unlinked until you paste the new key there.', 'Make new key'))) return;
+    try {
+      const r = await call('makeBridgeKey');
+      $('#ctrOut').innerHTML = '<div class="msg ok" style="margin-top:10px">Copy this key now and paste it in AR4Z Central → Settings → ARMM link. It is shown only once.' +
+        '<div class="bar" style="margin:8px 0 0"><input id="ctrKeyVal" readonly value="' + esc(r.key) + '" style="flex:1;font-family:monospace"><button class="btn" id="ctrCopy">Copy</button></div></div>';
+      $('#ctrCopy').onclick = () => copy(r.key);
+      $('#ctrInfo').textContent = 'New bridge key made. Central hasn\'t connected with it yet.'; $('#ctrKey').textContent = 'Make a new key';
+    } catch (e) { toast(errMsg(e)); }
+  };
+}
+async function sendToCentral(rows, days) {
+  const list = bySiteData(rows).filter(S => S.total || S.workers.length);
+  if (!list.length) return toast('Nothing to send – no pay this week');
+  let st = {}; try { st = await call('laborStatus', A.pw); } catch (e) {}
+  const tot = list.reduce((x, S) => x + S.total, 0);
+  const ov = modal('<h3 style="font-size:18px">Send to AR4Z Central</h3><p class="small muted" style="margin:0 0 8px">Week ' + esc(fmtDay(days[0], { day: 'numeric', month: 'short' })) + ' – ' + esc(fmtDay(days[6], { day: 'numeric', month: 'short', year: 'numeric' })) +
+    '. Central shows this as the labour cost of each job (site cost: day pay, approved OT, adjustments and subcontractors, by the days worked at each site).</p>' +
+    '<div class="tbl-wrap" style="max-height:320px"><table class="pd-tbl"><thead><tr><th style="text-align:left">Site</th><th class="num">Workers</th><th class="num">Days</th><th class="num">Total</th></tr></thead><tbody>' +
+    list.map(S => '<tr><td style="text-align:left">' + esc(S.site) + '</td><td class="num">' + S.workers.length + '</td><td class="num">' + fmtH(S.days) + '</td><td class="num">' + peso(S.total) + '</td></tr>').join('') +
+    '</tbody><tfoot><tr><td style="text-align:left">Total</td><td></td><td></td><td class="num">' + peso(tot) + '</td></tr></tfoot></table></div>' +
+    (st.postedAt ? '<p class="small" style="margin:8px 0 0">⚠ Already sent on ' + esc(new Date(st.postedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' by ' + esc(st.by) + ' (' + peso(st.total) + '). Sending again replaces it.</p>' : '') +
+    '<div class="ov-actions"><button data-a="0">Cancel</button><button class="primary" data-a="1">' + (st.postedAt ? 'Send again' : 'Send') + '</button></div>');
+  ov.querySelector('.ov-card').style.maxWidth = '560px';
+  ov.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.a !== '1') return ov.remove();
+    b.disabled = true; b.textContent = 'Sending…';
+    try {
+      const r = await call('postLaborWeek', A.pw, list.map(S => ({ site: S.site, workers: S.workers.length, days: round2(S.days), pay: round2(S.pay), otPay: round2(S.otPay), adj: round2(S.adj), subcon: round2(S.subcon), total: round2(S.total) })));
+      ov.remove(); toast('Sent to Central: ' + r.sites + ' site' + (r.sites === 1 ? '' : 's') + ', ' + peso(r.total));
+    } catch (err) { ov.remove(); toast(errMsg(err)); }
+  });
 }
 function printSetupPoster(link) {
   const ov = document.createElement('div'); ov.className = 'poster';
