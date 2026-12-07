@@ -442,6 +442,13 @@
     @page{size:landscape;margin:10mm}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
+  .jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;margin-top:14px}
+  .jcard h3{margin:0;font-size:17px}.jcard .jno{font-weight:700;color:var(--blue,#0b6bcb)}
+  .jbar{height:10px;border-radius:6px;background:#e5edf6;overflow:hidden;margin:6px 0 2px}.jbar i{display:block;height:100%;background:linear-gradient(90deg,#1e88e5,#0b6bcb)}
+  .jacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.jacts .btn{padding:7px 10px;font-size:13px}
+  .jsec{margin-top:10px;border-top:1px solid #e8eef5;padding-top:8px}.jsec h4{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#5b6b7f}
+  .jline{font-size:13px;padding:3px 0}.jwait{background:#fff7e6;border:1px solid #fde2a7;border-radius:8px;padding:6px 8px;font-size:12.5px;margin-top:8px}
+  .jtodo{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:5px 0;font-size:13px}
 </style>
 </head>
 <body>
@@ -1111,7 +1118,7 @@ const canTime = () => roleIs('Admin', 'Manager');   // edit / add / delete scans
 function renderAdmin() {
   const isAdmin = roleIs('Admin');
   document.body.classList.toggle('no-admin', !isAdmin);
-  const tabs = [['today', 'Today'], ['week', 'Week'], ['payroll', 'Payroll'], ['master', 'Maintenance'], ['badges', 'QR badges'], ['settings', 'Settings']]
+  const tabs = [['today', 'Today'], ['week', 'Week'], ...(CFG.database ? [['jobs', 'Jobs']] : []), ['payroll', 'Payroll'], ['master', 'Maintenance'], ['badges', 'QR badges'], ['settings', 'Settings']]
     .filter(t => canTime() || ['payroll', 'settings'].indexOf(t[0]) < 0);
   if (!tabs.some(t => t[0] === A.tab)) A.tab = 'today';
   $('#app').innerHTML = '<header class="a-band"><div class="a-top">' + appBrand('Attendance Dashboard') +
@@ -1125,9 +1132,10 @@ function renderAdmin() {
     if (A.tab === 'week' || A.tab === 'today' || A.tab === 'payroll') return loadAdmin(false);
     if (A.tab === 'settings') return loadUsers();
     if (A.tab === 'master') return loadMaster();
+    if (A.tab === 'jobs') return loadJobs();
     renderAdmin();
   });
-  ({ today: renderToday, week: renderWeek, payroll: renderPayroll, master: renderMaster, badges: renderBadges, settings: renderSettings })[A.tab]();
+  ({ today: renderToday, week: renderWeek, payroll: renderPayroll, master: renderMaster, badges: renderBadges, settings: renderSettings, jobs: renderJobs })[A.tab]();
 }
 
 function dayRows(data, date) {
@@ -1908,11 +1916,11 @@ function renderMaster() {
       '<b>ƒ</b> = calculated by a formula in the sheet (worked out from the daily rate). The <b>No.</b> column counts by itself, so deleting a worker or site never gives #REF!.</p></div>' +
     '<div class="panel"><h2>Site locations <span class="pill st-done" style="text-transform:none;letter-spacing:0">' + m.sites.length + '</span>' +
       '<button class="btn dark" id="sAdd" style="margin-left:auto;text-transform:none;letter-spacing:0">+ Add site</button></h2>' +
-      '<div class="tbl-wrap"><table class="sitetbl"><thead><tr><th>No.</th><th>Site</th><th>Call sign</th><th>Remarks</th><th></th></tr></thead><tbody>' +
-      m.sites.map((s, i) => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + (s.callSign ? '<span class="csign">' + esc(s.callSign) + '</span>' : '<span class="tiny muted">—</span>') + '</td><td class="small">' + esc(s.remarks) + '</td><td style="white-space:nowrap;text-align:right"><button class="btn sm" data-se="' + i + '">Edit</button> <button class="btn sm danger" data-sd="' + i + '">Delete</button></td></tr>').join('') +
+      '<div class="tbl-wrap"><table class="sitetbl"><thead><tr><th>No.</th><th>Site</th><th>Job No.</th><th>Call sign</th><th>Remarks</th><th></th></tr></thead><tbody>' +
+      m.sites.map((s, i) => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + (s.jobNo ? '<b>' + esc(s.jobNo) + '</b>' : '<span class="tiny muted">—</span>') + '</td><td>' + (s.callSign ? '<span class="csign">' + esc(s.callSign) + '</span>' : '<span class="tiny muted">—</span>') + '</td><td class="small">' + esc(s.remarks) + '</td><td style="white-space:nowrap;text-align:right"><button class="btn sm" data-se="' + i + '">Edit</button> <button class="btn sm danger" data-sd="' + i + '">Delete</button></td></tr>').join('') +
       '</tbody></table></div>' +
       '<p class="note">Saved straight into the ARMM database. A new site is added inside the list (with the same cost formulas as the other sites), so the totals include it. ' +
-      'Site names and call signs must be unique (spaces, dashes and capitals are ignored when checking). The <b>call sign</b> is only a short reference code (column C). ' +
+      'Site names, Job Nos. and call signs must each be unique (spaces, dashes and capitals are ignored when checking). The <b>Job No.</b> is the job number in AR4Z Central (and QuickBooks); it links the site to its job, so Central shows its manpower and labour cost. Sites of Central jobs are created and named in AR4Z Central (the job\'s <b>Site Name</b> and <b>Site Call Sign</b>); add sites here only for places that are not a Central job (yard, warehouse). The <b>call sign</b> is for radio use. ' +
       'A site with scans in the last 14 days can\'t be deleted, so its payroll isn\'t affected.</p></div>' +
   '</div>';
   $('#mq').oninput = e => { A.mq = e.target.value; renderMaster(); const n = $('#mq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
@@ -1951,8 +1959,8 @@ function renderMasterView(m, q) {
       staff.map(s => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.designation || '—') + '</td></tr>').join('') +
       (staff.length ? '' : '<tr><td colspan="3" class="muted small">No workers found.</td></tr>') + '</tbody></table></div></div>' +
     '<div class="panel"><h2>Site locations <span class="pill st-done" style="text-transform:none;letter-spacing:0">' + m.sites.length + '</span></h2>' +
-      '<div class="tbl-wrap"><table class="sitetbl"><thead><tr><th>No.</th><th>Site</th><th>Call sign</th><th>Remarks</th></tr></thead><tbody>' +
-      m.sites.map(s => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + (s.callSign ? '<span class="csign">' + esc(s.callSign) + '</span>' : '<span class="tiny muted">—</span>') + '</td><td class="small">' + esc(s.remarks) + '</td></tr>').join('') +
+      '<div class="tbl-wrap"><table class="sitetbl"><thead><tr><th>No.</th><th>Site</th><th>Job No.</th><th>Call sign</th><th>Remarks</th></tr></thead><tbody>' +
+      m.sites.map(s => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + (s.jobNo ? '<b>' + esc(s.jobNo) + '</b>' : '<span class="tiny muted">—</span>') + '</td><td>' + (s.callSign ? '<span class="csign">' + esc(s.callSign) + '</span>' : '<span class="tiny muted">—</span>') + '</td><td class="small">' + esc(s.remarks) + '</td></tr>').join('') +
       '</tbody></table></div></div>' +
   '</div>' +
   '<p class="note">View only. To add or change a worker or site, ask an Admin.</p>';
@@ -2001,18 +2009,20 @@ function editWorker(w) {
   });
 }
 function editSiteRow(s) {
-  const isNew = !s; s = s || { name: '', callSign: '', remarks: '' };
+  const isNew = !s; s = s || { name: '', jobNo: '', callSign: '', remarks: '' };
   const ov = modal('<h3 style="font-size:18px">' + (isNew ? 'Add site' : 'Edit site') + '</h3><div style="text-align:left">' +
-    '<label class="field"><span>Site name</span><input id="sN" value="' + esc(s.name) + '" placeholder="e.g. B2 L5 AMAIA"></label>' +
+    '<label class="field"><span>Site name</span><input id="sN" value="' + esc(s.name) + '" placeholder="e.g. B2 L5 AMAIA"' + (s.jobNo ? ' disabled' : '') + '></label>' +
     (isNew ? '' : '<p class="tiny" style="margin:4px 0 0">Renaming doesn\'t change past scans. They stay under the old site name.</p>') +
-    '<label class="field"><span>Site call sign <small class="muted">(short reference code, optional)</small></span><input id="sC" value="' + esc(s.callSign || '') + '" placeholder="e.g. AM-01" style="text-transform:uppercase" maxlength="20"></label>' +
+    '<label class="field"><span>Job No. <small class="muted">(job number in AR4Z Central / QuickBooks, e.g. C-001.01)</small></span><input id="sJ" value="' + esc(s.jobNo || '') + '" placeholder="e.g. C-001.01" style="text-transform:uppercase" maxlength="30"' + (s.jobNo ? ' disabled' : '') + '></label>' +
+    (s.jobNo ? '<p class="tiny" style="margin:4px 0 0">This site belongs to AR4Z Central job <b>' + esc(s.jobNo) + '</b>. Its name and call sign are set in AR4Z Central (Edit job → Site Name / Site Call Sign); only the remarks can be changed here.</p>' : '') +
+    '<label class="field"><span>Site call sign <small class="muted">(for radio use, optional)</small></span><input id="sC" value="' + esc(s.callSign || '') + '" placeholder="e.g. AM-01" style="text-transform:uppercase" maxlength="20"' + (s.jobNo ? ' disabled' : '') + '></label>' +
     '<label class="field"><span>Remarks</span><input id="sR" value="' + esc(s.remarks) + '"></label></div>' +
     '<div class="ov-actions"><button data-a="0">Cancel</button><button class="primary" data-a="1">Save</button></div>');
   ov.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.a === '0') return ov.remove();
     b.disabled = true;
-    try { A.master = await call('saveSite', { row: s.row, name: $('#sN', ov).value, callSign: $('#sC', ov).value, remarks: $('#sR', ov).value }); refreshAdminData(); ov.remove(); renderMaster(); toast(isNew ? 'Site added' : 'Site saved'); }
+    try { A.master = await call('saveSite', { row: s.row, name: $('#sN', ov).value, jobNo: $('#sJ', ov).value, callSign: $('#sC', ov).value, remarks: $('#sR', ov).value }); refreshAdminData(); ov.remove(); renderMaster(); toast(isNew ? 'Site added' : 'Site saved'); }
     catch (err) { b.disabled = false; toast(errMsg(err)); }
   });
 }
@@ -2271,6 +2281,89 @@ async function sendToCentral(rows, days) {
       const r = await call('postLaborWeek', A.pw, list.map(S => ({ site: S.site, workers: S.workers.length, days: round2(S.days), pay: round2(S.pay), otPay: round2(S.otPay), adj: round2(S.adj), subcon: round2(S.subcon), total: round2(S.total) })));
       ov.remove(); toast('Sent to Central: ' + r.sites + ' site' + (r.sites === 1 ? '' : 's') + ', ' + peso(r.total));
     } catch (err) { ov.remove(); toast(errMsg(err)); }
+  });
+}
+/* ---------- Jobs tab: AR4Z Central jobs (ARMM is Central's web side) ---------- */
+async function loadJobs() {
+  try { A.jobs = await call('getJobs'); } catch (e) { toast(errMsg(e)); A.jobs = A.jobs || { jobs: [], recent: [] }; }
+  renderAdmin();
+  clearInterval(A.jobsTimer);
+  A.jobsTimer = setInterval(() => {
+    if (A.tab !== 'jobs') return clearInterval(A.jobsTimer);
+    if (document.visibilityState === 'hidden' || document.querySelector('.ov')) return;
+    call('getJobs').then(d => { const had = JSON.stringify(A.jobs); A.jobs = d; if (JSON.stringify(d) !== had && A.tab === 'jobs') renderAdmin(); }).catch(() => {});
+  }, 20000);
+}
+const JOB_KIND = { progress: '% complete', astart: 'Actual start', afinish: 'Actual finish', report: 'Job report', issue: 'Remark / issue', todo: 'To-do' };
+function jobPendingText(q) {
+  const v = q.value || {};
+  if (q.kind === 'progress') return '% complete → ' + v.value + '%';
+  if (q.kind === 'astart' || q.kind === 'afinish') return JOB_KIND[q.kind] + ' → ' + (v.value ? fmtDay(v.value, { day: 'numeric', month: 'short', year: 'numeric' }) : 'cleared');
+  if (q.kind === 'todo') return 'To-do reported done' + (v.msg ? ': ' + v.msg : '');
+  return JOB_KIND[q.kind] + ': ' + (v.text || '');
+}
+function renderJobs() {
+  const d = A.jobs || { jobs: [], recent: [] }, me = (S.user || {}).username, q = norm(A.jq || '');
+  const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+  const when = ms => new Date(+ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const day = v => v ? fmtDay(v, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const offline = !d.seen || Date.now() - d.seen > 3 * 60000;
+  const refused = (d.recent || []).filter(r => r.ok === false).slice(0, 5);
+  const list = (d.jobs || []).filter(j => !q || norm(j.jobNo + ' ' + j.title + ' ' + j.client + ' ' + (j.location || '')).indexOf(q) >= 0);
+  const pri = p => '<span class="pill ' + (p === 'high' ? 'st-out' : p === 'low' ? '' : 'st-ot') + '" style="font-size:10.5px">' + (p === 'high' ? 'High' : p === 'low' ? 'Low' : 'Medium') + '</span>';
+  $('#tab').innerHTML =
+    '<div class="panel"><div class="bar" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">Jobs from AR4Z Central</h2>' +
+    '<p class="small muted" style="margin:4px 0 0">' + (roleIs('Encoder') ? 'The jobs AR4Z Central assigns to you.' : 'All active jobs.') + ' Changes you make here go to AR4Z Central and show there within about 30 seconds. Budgets are not shown here.</p></div>' +
+    '<div class="bar" style="gap:8px"><input id="jq" placeholder="Search job, client or place" value="' + esc(A.jq || '') + '" style="min-width:220px"><button class="btn" id="jRef">↻ Refresh</button></div></div>' +
+    (offline ? '<div class="msg warn" style="margin-top:10px">AR4Z Central hasn\'t checked in ' + (d.seen ? 'since ' + esc(when(d.seen)) : 'yet') + '. Your changes are saved and wait here until the office Central server is back online.</div>' : '<p class="tiny muted" style="margin:8px 0 0">AR4Z Central last checked in ' + esc(ago(d.seen)) + '.</p>') +
+    (refused.length ? '<div class="msg err" style="margin-top:10px"><b>Not accepted by AR4Z Central:</b>' + refused.map(r => '<div class="small">' + esc(r.jobNo) + ' · ' + esc(jobPendingText(r)) + ' — ' + esc(r.msg) + '</div>').join('') + '</div>' : '') +
+    '</div>' +
+    (list.length ? '<div class="jgrid">' + list.map((j, i) => {
+      const mine = (j.todos || []).filter(t => t.assignee === me), others = (j.todos || []).filter(t => t.assignee !== me);
+      return '<div class="panel jcard"><div class="tiny muted"><span class="jno">' + esc(j.jobNo) + '</span> · ' + esc(j.client) + (j.location ? ' · ' + esc(j.location) : '') + '</div>' +
+        '<h3>' + esc(j.title) + '</h3>' + (j.scope ? '<div class="small muted">' + esc(j.scope) + '</div>' : '') +
+        '<div class="bar" style="justify-content:space-between;margin-top:8px"><b style="font-size:22px">' + Math.round(j.progress || 0) + '%</b><span class="tiny muted">Plan ' + esc(day(j.start)) + ' → ' + esc(day(j.end)) + '</span></div>' +
+        '<div class="jbar"><i style="width:' + Math.max(0, Math.min(100, +j.progress || 0)) + '%"></i></div>' +
+        '<div class="tiny muted">Actual start ' + esc(day(j.astart)) + ' · Actual finish ' + esc(day(j.afinish)) + (j.staffNames && j.staffNames.length ? ' · Assigned: ' + esc(j.staffNames.join(', ')) : '') + '</div>' +
+        ((j.pending || []).length ? '<div class="jwait"><b>Waiting for AR4Z Central</b>' + j.pending.map(p => '<div>⏳ ' + esc(jobPendingText(p)) + (p.by !== me ? ' <span class="muted">(' + esc(p.by) + ')</span>' : '') + '</div>').join('') + '</div>' : '') +
+        '<div class="jacts"><button class="btn" data-j="' + i + '" data-k="progress">Update %</button><button class="btn" data-j="' + i + '" data-k="dates">Actual dates</button>' +
+        '<button class="btn dark" data-j="' + i + '" data-k="report">+ Job report</button><button class="btn" data-j="' + i + '" data-k="issue">+ Remark / issue</button></div>' +
+        (mine.length ? '<div class="jsec"><h4>My to-dos (' + mine.length + ')</h4>' + mine.map(t => '<div class="jtodo"><div>' + esc(t.text) + ' ' + pri(t.pri) +
+          '<div class="tiny muted">From ' + esc(t.byName || t.by) + (t.due ? ' · due ' + esc(day(t.due)) : '') + (t.state === 'review' ? ' · <b>reported, waiting for review</b>' : '') + '</div></div>' +
+          (t.state === 'review' || (j.pending || []).some(p => p.kind === 'todo' && (p.value || {}).id === t.id) ? '' : '<button class="btn" style="padding:5px 9px;font-size:12px;white-space:nowrap" data-j="' + i + '" data-k="todo" data-t="' + esc(t.id) + '">' + (t.by === me ? 'Mark done' : 'Report done') + '</button>') + '</div>').join('') + '</div>' : '') +
+        (others.length ? '<div class="jsec"><h4>Other open to-dos (' + others.length + ')</h4>' + others.slice(0, 4).map(t => '<div class="jline">• ' + esc(t.text) + ' <span class="tiny muted">→ ' + esc(t.assignee || '—') + '</span></div>').join('') + '</div>' : '') +
+        ((j.issues || []).length ? '<div class="jsec"><h4>Open remarks / issues (' + j.issues.length + ')</h4>' + j.issues.slice(0, 4).map(t => '<div class="jline">' + pri(t.pri) + ' ' + esc(t.text) + ' <span class="tiny muted">' + esc(t.by) + ' · ' + esc(when(t.ts)) + '</span></div>').join('') + '</div>' : '') +
+        ((j.reports || []).length ? '<div class="jsec"><h4>Latest job reports</h4>' + j.reports.slice(0, 3).map(t => '<div class="jline">• ' + esc(t.text) + ' <span class="tiny muted">' + esc(t.by) + ' · ' + esc(when(t.ts)) + '</span></div>').join('') + '</div>' : '') +
+        '</div>';
+    }).join('') + '</div>' : '<div class="panel" style="margin-top:14px"><p class="muted" style="margin:0">' + (d.pushed ? (q ? 'No job matches your search.' : (roleIs('Encoder') ? 'No AR4Z Central job is assigned to you. Ask the office to assign you in AR4Z Central (your username: ' + esc(me) + ').' : 'No active jobs in AR4Z Central.')) : 'AR4Z Central hasn\'t sent its jobs yet. It does this once it is linked (AR4Z Central → Settings → ARMM link).') + '</p></div>');
+  $('#jRef').onclick = () => loadJobs();
+  $('#jq').oninput = e => { A.jq = e.target.value; clearTimeout(A.jqT); A.jqT = setTimeout(() => { renderJobs(); const el = $('#jq'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); };
+  $$('#tab [data-k]').forEach(b => b.onclick = () => jobDialog(list[+b.dataset.j], b.dataset.k, b.dataset.t));
+}
+function jobDialog(j, k, tid) {
+  const today = ymd(new Date()), t = tid ? (j.todos || []).find(x => x.id === tid) : null, me = (S.user || {}).username;
+  const head = '<h3 style="font-size:18px">' + esc(j.jobNo) + ' · ' + esc(j.title) + '</h3>';
+  let body = '';
+  if (k === 'progress') body = '<label class="field"><span>% complete</span><div class="bar" style="gap:10px"><input id="jv" type="range" min="0" max="100" step="1" value="' + Math.round(j.progress || 0) + '" style="flex:1"><input id="jn" type="number" min="0" max="100" value="' + Math.round(j.progress || 0) + '" style="width:80px"></div></label>';
+  if (k === 'dates') body = '<label class="field"><span>Actual start</span><input id="ja" type="date" max="' + today + '" value="' + esc(j.astart || '') + '"></label><label class="field"><span>Actual finish</span><input id="jf" type="date" max="' + today + '" value="' + esc(j.afinish || '') + '"></label>';
+  if (k === 'report') body = '<label class="field"><span>Job report <small class="muted">(what was done today; date and time are added)</small></span><textarea id="jt" rows="4" placeholder="e.g. Poured 2nd floor slab, 12 workers"></textarea></label>';
+  if (k === 'issue') body = '<label class="field"><span>Remark / issue</span><textarea id="jt" rows="4" placeholder="e.g. Rebar delivery delayed"></textarea></label><label class="field"><span>Priority</span><select id="jp"><option value="low">Low</option><option value="med" selected>Medium</option><option value="high">High</option></select></label>';
+  if (k === 'todo') body = '<p class="small" style="margin:0 0 6px"><b>' + esc(t.text) + '</b></p>' + (t.by === me ? '<p class="small muted">You gave yourself this to-do, so it is marked done.</p><textarea id="jt" rows="2" placeholder="Note (optional)"></textarea>' :
+    '<label class="field"><span>Message to ' + esc(t.byName || t.by) + ' (required)</span><textarea id="jt" rows="4" placeholder="Say what was done, or what is still open…"></textarea></label><p class="tiny muted">' + esc(t.byName || t.by) + ' confirms it is complete in AR4Z Central.</p>');
+  const ov = modal(head + '<div style="text-align:left">' + body + '</div><div class="ov-actions"><button data-a="0">Cancel</button><button class="primary" data-a="1">Send to Central</button></div>');
+  ov.querySelector('.ov-card').style.maxWidth = '480px';
+  const rv = $('#jv', ov), rn = $('#jn', ov); if (rv) { rv.oninput = () => rn.value = rv.value; rn.oninput = () => rv.value = rn.value; }
+  ov.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.a !== '1') return ov.remove();
+    const sends = [];
+    if (k === 'progress') sends.push(['progress', { value: +rn.value }]);
+    if (k === 'dates') { const a = $('#ja', ov).value, f = $('#jf', ov).value; if (a !== (j.astart || '')) sends.push(['astart', { value: a }]); if (f !== (j.afinish || '')) sends.push(['afinish', { value: f }]); if (!sends.length) return ov.remove(); }
+    if (k === 'report' || k === 'issue') { const tx = $('#jt', ov).value.trim(); if (!tx) return toast('Write the note first'); sends.push([k, { text: tx, pri: k === 'issue' ? $('#jp', ov).value : undefined }]); }
+    if (k === 'todo') { const tx = $('#jt', ov).value.trim(); if (!tx && t.by !== me) return toast('Write a message first'); sends.push(['todo', { id: t.id, msg: tx }]); }
+    b.disabled = true; b.textContent = 'Sending…';
+    try { for (const [kind, v] of sends) A.jobs = await call('submitJobUpdate', j.jobNo, kind, v); ov.remove(); renderAdmin(); toast('Sent. AR4Z Central applies it within about 30 seconds.'); }
+    catch (err) { b.disabled = false; b.textContent = 'Send to Central'; toast(errMsg(err)); }
   });
 }
 function printSetupPoster(link) {
