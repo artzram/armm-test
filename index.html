@@ -465,8 +465,8 @@
 <script>
   // ▼ ARMM TEST: your Supabase project (Supabase → Project Settings → API). The anon key is meant to be public.
   window.ARMM_SUPABASE = {
-    url: 'https://rzclydychnrtknjamqec.supabase.co',
-    key: 'sb_publishable_cTQ1grkAxiu8vA4V01-veQ_JvQ3uK6x'
+    url: 'PASTE-YOUR-SUPABASE-PROJECT-URL',
+    key: 'PASTE-YOUR-SUPABASE-ANON-KEY'
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -535,6 +535,8 @@ const store = {
 
 /* ===================== sign-in ===================== */
 const S = { token: store.get('armm_token') || '', user: null, mode: '' };
+// Opened inside AR4Z Central (?central=1): everything except the QR scanner, which stays in the ARMM app on site
+const NOSCAN = /[?&]central=1/.test(location.search);
 function setSession(token, user) { S.token = token || ''; S.user = user || null; store.set('armm_token', S.token); }
 // Opened from AR4Z Central: Central hands over a sign-in in the link (#sso=…); take it, then remove it from the address bar
 (function () {
@@ -594,7 +596,7 @@ const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
 const acctBar = () => S.user ? '<div class="acct"><div class="acct-who" title="' + esc(S.user.name) + '"><span class="avatar sm">' + esc(initials(S.user.name)) + '</span><div><b>' + esc(firstName(S.user.name)) + '</b><small>' + esc(S.user.role) + '</small></div></div>' +
   '<div class="ibtns">' + iconBtn('toDash', 'dash', 'Dashboard') + iconBtn('myPwTop', 'edit', 'My account') + iconBtn('signOut', 'power', 'Sign out') + '</div></div>' : '';
 const userChip = () => S.user ? '<div class="uchip"><span title="' + esc(S.user.name) + '">' + esc(firstName(S.user.name)) + '<small>' + esc(S.user.role) + '</small></span>' +
-  '<div class="ibtns">' + iconBtn('toScanner', 'camera', 'Scanner') + iconBtn('myPwTop', 'edit', 'My account') + iconBtn('signOut', 'power', 'Sign out') + '</div></div>' : '';
+  '<div class="ibtns">' + (NOSCAN ? '' : iconBtn('toScanner', 'camera', 'Scanner')) + iconBtn('myPwTop', 'edit', 'My account') + iconBtn('signOut', 'power', 'Sign out') + '</div></div>' : '';
 /** Wires the "Change password" / "Sign out" links wherever they appear. */
 function wireAccount() {
   const so = $('#signOut'); if (so) so.onclick = signOut;
@@ -606,7 +608,7 @@ function wireAccount() {
 window.addEventListener('scroll', () => { const b = document.querySelector('.a-band'); if (b) b.classList.toggle('compact', window.scrollY > 40); }, { passive: true });
 function goMode(mode) {
   stopScanner(); clearInterval(A.timer);
-  if (REMOTE) { try { history.replaceState(null, '', mode === 'admin' ? '?admin=1' : location.pathname); } catch (e) {} }
+  if (REMOTE) { try { history.replaceState(null, '', mode === 'admin' ? (NOSCAN ? '?admin=1&central=1' : '?admin=1') : location.pathname); } catch (e) {} }
   route(mode);
 }
 
@@ -2629,6 +2631,7 @@ function route(mode) {
   const p = BOOT.params || {};
   if (p.outside && !mode) return showOutside();
   mode = mode || S.mode || (p.admin ? 'admin' : 'scan');
+  if (NOSCAN && mode !== 'outside') mode = 'admin';
   S.mode = mode;
   stopScanner();
   if (DEMO) $$('#demoBar button').forEach(b => b.classList.toggle('on', b.dataset.demo === mode));
